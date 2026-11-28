@@ -32,3 +32,7 @@ dev *args:
 # Refresh the recorded API fixtures from the live API (needs a public-only GH_PAT; refuses to save anything private)
 record-fixtures:
     node src/cli/collect.ts --record
+
+# How often GitHub actually ran build.yml's schedule, against the slots its cron asks for (add --days N to narrow the window)
+schedule-log *args:
+    node src/cli/schedule-log.ts {{args}}

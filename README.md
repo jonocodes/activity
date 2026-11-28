@@ -74,6 +74,7 @@ Copy `.env.example` to `.env` and set `GH_PAT` and `ACTIVITY_USER` to run agains
 - `just render` builds `dist/` from `state.db` in about a second, with no network; `just render --from-recording` builds it from the recorded fixture instead, so it needs no token;
 - `just dev` serves `dist/` on http://localhost:8139 and re-renders whenever a file in `src/` changes (from `state.db`, else the recording). Add `--tailnet` to reach it from your phone over Tailscale;
 - `just update-snapshots` accepts an intended change to the rendered page's snapshot;
+- `just schedule-log` shows how often GitHub actually ran the hourly schedule: each scheduled run, which slot it belongs to and how late it started, against the slots the cron asked for (`--days N` narrows the window). Public data, no token needed;
 - `just record-fixtures` does the same and saves every API exchange to `test/fixtures/recorded/github.json.gz`, which the tests replay. It refuses to save if any response holds private data, so use the public-only token.
 
 **Status:** v1 (build steps 1–5) is built and live: the author's page is https://jonocodes.github.io/activity/, rebuilt hourly. The collector is in `src/github/`, settings and the render model in `src/settings.ts` and `src/model.ts`, the renderer in `src/render/`, and the workflows in `.github/workflows/`.

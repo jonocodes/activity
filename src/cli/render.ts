@@ -44,7 +44,7 @@ export async function render(o: { fromRecording?: boolean; db?: string; out?: st
 }
 
 /** owner/repo of the clone's GitHub origin, if there is one. */
-function repoFromGitRemote(): string | undefined {
+export function repoFromGitRemote(): string | undefined {
   try {
     const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url)?.[1];
