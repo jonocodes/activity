@@ -19,7 +19,7 @@ function site(env: Record<string, string> = {}) {
 
 test('the site is a main page, one page per older year, shared assets and a summary', () => {
   const files = site();
-  assert.deepEqual(Object.keys(files).sort(), ['2021/index.html', '2023/index.html', 'index.html', 'site.css', 'site.js', 'summary.json']);
+  assert.deepEqual(Object.keys(files).sort(), ['2021/index.html', '2023/index.html', 'favicon.svg', 'index.html', 'site.css', 'site.js', 'summary.json']);
   assert.deepEqual(JSON.parse(files['summary.json']), { owner: OWNER, builtAt: NOW.toISOString(), kinds: { commit: 2, pr: 1, issue: 2 }, items: 5 });
 });
 
@@ -124,4 +124,13 @@ test('a custom title is a headline: line breaks, starred words in red, and the p
 
 test('the main page (snapshot)', (t) => {
   t.assert.snapshot(site()['index.html']);
+});
+
+test('every page has the heat-grid favicon, which follows the system color mode', () => {
+  const files = site();
+  assert.match(files['index.html'], /<head>[\s\S]*<link rel="icon" href="favicon.svg" type="image\/svg\+xml">[\s\S]*<\/head>/);
+  assert.match(files['2023/index.html'], /<link rel="icon" href="..\/favicon.svg" type="image\/svg\+xml">/);
+  assert.match(files['favicon.svg'], /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="32" height="32" viewBox="0 0 32 32">/);
+  assert.equal(files['favicon.svg'].match(/<rect /g)?.length, 9, 'a 3×3 grid');
+  assert.match(files['favicon.svg'], /@media \(prefers-color-scheme: dark\)/);
 });

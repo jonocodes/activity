@@ -13,7 +13,7 @@ const asset = (name: string) => readFileSync(new URL(name, import.meta.url), 'ut
 const tabTitle = (m: Model) => m.headline ? `${m.title} · ${m.owner} on GitHub` : m.title;
 
 export function renderSite(m: Model): Record<string, string> {
-  const files: Record<string, string> = { 'site.css': asset('./site.css'), 'site.js': asset('./site.js'), 'index.html': page(m, '', tabTitle(m), mainBody(m)).value };
+  const files: Record<string, string> = { 'site.css': asset('./site.css'), 'site.js': asset('./site.js'), 'favicon.svg': asset('./favicon.svg'), 'index.html': page(m, '', tabTitle(m), mainBody(m)).value };
   m.years.forEach((y, i) => { files[`${y.year}/index.html`] = page(m, '../', `${y.year} · ${tabTitle(m)}`, yearPage(m, y, m.years[i + 1]?.year, m.years[i - 1]?.year)).value; });
   files['summary.json'] = JSON.stringify({ owner: m.owner, builtAt: m.builtAt, kinds: m.kindCounts, items: Object.values(m.kindCounts).reduce((s, n) => s + (n ?? 0), 0) }, null, 2) + '\n';
   return files;
@@ -26,7 +26,7 @@ const page = (m: Model, base: string, title: string, body: Html) => h`<!doctype 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="${base}favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${base}site.css">
 <script>try { const t = localStorage.getItem('activity-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
 <script defer src="${base}site.js"></script>

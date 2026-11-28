@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<!-- A 3×3 heat grid in the page's contribution greens. Tab icons can't see the page's color-mode toggle, so this follows the system setting. -->
+<style>
+.l1{fill:#9be9a8} .l2{fill:#40c463} .l3{fill:#2da44e} .l4{fill:#1a7f37}
+@media (prefers-color-scheme: dark) { .l1{fill:#0e4429} .l2{fill:#006d32} .l3{fill:#26a641} .l4{fill:#39d353} }
+</style>
+<rect class="l1" x="1" y="1" width="9" height="9" rx="2"/><rect class="l3" x="11.5" y="1" width="9" height="9" rx="2"/><rect class="l2" x="22" y="1" width="9" height="9" rx="2"/>
+<rect class="l4" x="1" y="11.5" width="9" height="9" rx="2"/><rect class="l2" x="11.5" y="11.5" width="9" height="9" rx="2"/><rect class="l4" x="22" y="11.5" width="9" height="9" rx="2"/>
+<rect class="l2" x="1" y="22" width="9" height="9" rx="2"/><rect class="l4" x="11.5" y="22" width="9" height="9" rx="2"/><rect class="l3" x="22" y="22" width="9" height="9" rx="2"/>
+</svg>
