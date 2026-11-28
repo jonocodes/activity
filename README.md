@@ -6,7 +6,7 @@ GitHub spreads this across the profile graph, the repositories tab, search and p
 
 **Live example:** https://jonocodes.github.io/activity/ (the author's page, rebuilt hourly). Design and decisions: [docs/design.md](docs/design.md).
 
-<img src="docs/img/page-desktop.png" alt="The live page on a desktop: stats, license and language bars, the contribution heatmap, and the feed" width="68%"> <img src="docs/img/page-phone.png" alt="The same page on a phone" width="28%">
+<img src="docs/img/page-desktop.png" alt="The live page on a desktop, in light mode: the headline, stats, license and language bars, the contribution heatmap, and the feed" width="68%"> <img src="docs/img/page-phone.png" alt="The same page on a phone, in dark mode" width="28%">
 
 ## How it works
 
@@ -64,7 +64,7 @@ How the page decides what to show. The reasons behind each rule are in the Decis
 
 ## Development
 
-Needs Node 24 or later and [just](https://github.com/casey/just); bring them however you like (your own dev environment files, such as `.envrc` or `.flox/`, are gitignored). Then `npm install`, which only adds the type-checker.
+Needs Node 24 or later and [just](https://github.com/casey/just); bring them however you like (your own dev environment files, such as `.envrc` or `.flox/`, are gitignored). Then `npm install`, which adds the type-checker and, for `just screenshots` only, `playwright-core`.
 
 Copy `.env.example` to `.env` and set `GH_PAT` and `ACTIVITY_USER` to run against the live API (the Justfile loads `.env`); tests run offline from fixtures. For `GH_PAT`, create a fine-grained token (GitHub → Settings → Developer settings → Fine-grained tokens) with repository access **Public repositories (read-only)**, no other permissions, and an **expiry of one year or less**: some organizations (NixOS, for one) refuse fine-grained tokens that live longer, even for public data, and a run then fails. Renew it before it expires; GitHub emails you a few days ahead, and an expired token makes every run fail.
 
@@ -75,6 +75,7 @@ Copy `.env.example` to `.env` and set `GH_PAT` and `ACTIVITY_USER` to run agains
 - `just dev` serves `dist/` on http://localhost:8139 and re-renders whenever a file in `src/` changes (from `state.db`, else the recording). Add `--tailnet` to reach it from your phone over Tailscale;
 - `just update-snapshots` accepts an intended change to the rendered page's snapshot;
 - `just schedule-log` shows how often GitHub actually ran the hourly schedule: each scheduled run, which slot it belongs to and how late it started, against the slots the cron asked for (`--days N` narrows the window). Public data, no token needed;
+- `just screenshots` retakes the two screenshots at the top of this README from your live page: a desktop in light mode and a phone in dark mode, into `docs/img/`. It needs a Chromium: set `CHROMIUM_PATH` to one (on NixOS, the nix store's `playwright-chromium`), or run `npx playwright-core install chromium`. `--url` points it at a custom domain;
 - `just record-fixtures` does the same and saves every API exchange to `test/fixtures/recorded/github.json.gz`, which the tests replay. It refuses to save if any response holds private data, so use the public-only token.
 
 **Status:** v1 (build steps 1–5) is built and live: the author's page is https://jonocodes.github.io/activity/, rebuilt hourly. The collector is in `src/github/`, settings and the render model in `src/settings.ts` and `src/model.ts`, the renderer in `src/render/`, and the workflows in `.github/workflows/`.

@@ -36,3 +36,7 @@ record-fixtures:
 # How often GitHub actually ran build.yml's schedule, against the slots its cron asks for (add --days N to narrow the window)
 schedule-log *args:
     node src/cli/schedule-log.ts {{args}}
+
+# Retake the README's screenshots of the live page into docs/img/ (needs npm install and a Chromium; CHROMIUM_PATH on NixOS)
+screenshots *args:
+    node src/cli/screenshots.ts {{args}}
