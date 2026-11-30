@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cronSlots, scheduleReport, formatReport } from '../src/schedule.ts';
+import { cronSlots, scheduleReport, formatReport, freshness, formatFreshness } from '../src/schedule.ts';
 
 const d = (s: string) => new Date(`${s}Z`);
 const iso = (ds: Date[]) => ds.map(x => x.toISOString().slice(0, 16));
@@ -56,4 +56,18 @@ test('formatReport says it plainly', () => {
   assert.match(text, /late by: median 40 min, max 43 min/);
   assert.match(text, /Longest wait between scheduled runs: 8 h 54 min\. Last scheduled run: 39 min ago\./);
   assert.match(text, /2026-11-28 16:58 {2}slot 16:23 {2}35 min late/);
+});
+
+test('freshness counts every successful build, whatever started it, and the longest the page went without one', () => {
+  const builds = [
+    { start: d('2026-11-28T16:58:22'), event: 'schedule' },
+    { start: d('2026-11-28T09:30:00'), event: 'workflow_dispatch' },
+    { start: d('2026-11-28T08:03:50'), event: 'schedule' },
+  ];
+  const f = freshness({ since: live.since, now: live.now, builds });
+  assert.equal(f.builds, 3);
+  assert.deepEqual(f.byEvent, { schedule: 2, workflow_dispatch: 1 });
+  assert.equal(f.longestGapMinutes, 16 * 60 + 4, 'from the window start, 15:59:14, to the first build, 08:03:50');
+  assert.equal(f.sinceLastMinutes, 39);
+  assert.match(formatFreshness(f), /^Successful builds, any trigger: 3 \(schedule 2, workflow_dispatch 1\)\. Longest without one: 16 h 4 min\. Last: 39 min ago\.$/);
 });

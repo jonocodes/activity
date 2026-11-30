@@ -1,0 +1,35 @@
+# Starts build.yml about once an hour, because GitHub's `schedule` trigger is best effort and, since 2026, often runs
+# hours late or not at all (docs/research-schedule.md). Each run waits in the `hourly` environment, whose 60-minute wait
+# timer holds no runner and isn't billed, then starts build.yml and the next tick. GITHUB_TOKEN may start
+# workflow_dispatch runs, so no secret is needed. build.yml restarts the chain if it dies. Set up with `just setup-hourly`.
+name: tick
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tick              # one chain: a new tick waits for the running one, and replaces any older pending one
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    environment: hourly
+    permissions:
+      actions: write
+    steps:
+      - name: Start the build, then the next tick
+        # GitHub creates a missing environment with no wait timer; without one this would loop every few seconds.
+        run: |
+          timer=$(gh api "repos/$GITHUB_REPOSITORY/environments/hourly" --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer][0] // 0') || timer=0
+          if [ "$timer" -lt 30 ]; then
+            echo "::error::The hourly environment's wait timer is ${timer} min; it needs 30 or more, or this would loop. Run 'just setup-hourly' (see the README)."
+            exit 1
+          fi
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY"
+          gh workflow run tick.yml --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

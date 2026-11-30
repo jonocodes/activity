@@ -58,15 +58,37 @@ export function scheduleReport(i: ScheduleInput): ScheduleReport {
     return { start, slot, lateMinutes: minutesBetween(slot, start) };
   });
   const late = runs.map(r => r.lateMinutes).sort((a, b) => a - b);
-  const edges = [i.since, ...starts, i.now];
   return {
     slots: lookup.filter(s => s >= i.since).length,
     ran: new Set(runs.map(r => r.slot.getTime())).size,
     runs,
     medianLateMinutes: late.length ? late[Math.floor((late.length - 1) / 2)] : null,
-    longestGapMinutes: Math.max(...edges.slice(1).map((e, n) => minutesBetween(edges[n], e))),
-    sinceLastMinutes: starts.length ? minutesBetween(starts.at(-1)!, i.now) : null,
+    ...gaps(i.since, i.now, starts),
   };
+}
+
+/** The longest stretch without a start in [since, now], counting both ends, and the time since the last start. */
+function gaps(since: Date, now: Date, sorted: Date[]) {
+  const edges = [since, ...sorted, now];
+  return {
+    longestGapMinutes: Math.max(...edges.slice(1).map((e, n) => minutesBetween(edges[n], e))),
+    sinceLastMinutes: sorted.length ? minutesBetween(sorted.at(-1)!, now) : null,
+  };
+}
+
+export interface Freshness { builds: number; byEvent: Record<string, number>; longestGapMinutes: number; sinceLastMinutes: number | null }
+
+/** How fresh the page stayed: every successful build counts, whatever started it (schedule, the hourly chain, a person). */
+export function freshness(i: { since: Date; now: Date; builds: { start: Date; event: string }[] }): Freshness {
+  const inWindow = i.builds.filter(b => b.start >= i.since && b.start <= i.now);
+  const byEvent: Record<string, number> = {};
+  for (const b of inWindow) byEvent[b.event] = (byEvent[b.event] ?? 0) + 1;
+  return { builds: inWindow.length, byEvent, ...gaps(i.since, i.now, inWindow.map(b => b.start).sort((a, b) => a.getTime() - b.getTime())) };
+}
+
+export function formatFreshness(f: Freshness): string {
+  const events = Object.entries(f.byEvent).sort().map(([e, n]) => `${e} ${n}`).join(', ');
+  return `Successful builds, any trigger: ${f.builds}${events ? ` (${events})` : ''}. Longest without one: ${hm(f.longestGapMinutes)}. Last: ${f.sinceLastMinutes === null ? 'none' : `${hm(f.sinceLastMinutes)} ago`}.`;
 }
 
 const hm = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);

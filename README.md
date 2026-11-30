@@ -4,13 +4,13 @@ One static page with all your public GitHub activity: commits (including other p
 
 GitHub spreads this across the profile graph, the repositories tab, search and per-repo views, each with its own time window. Discussions only show up in search, and the activity feed forgets after 30 days. This puts it all on one page that you host yourself.
 
-**Live example:** https://jonocodes.github.io/activity/ (the author's page, rebuilt hourly). Design and decisions: [docs/design.md](docs/design.md).
+**Live example:** https://jonocodes.github.io/activity/ (the author's page, rebuilt about hourly). Design and decisions: [docs/design.md](docs/design.md).
 
 <img src="docs/img/page-desktop.png" alt="The live page on a desktop, in light mode: the headline, stats, license and language bars, the contribution heatmap, and the feed" width="68%"> <img src="docs/img/page-phone.png" alt="The same page on a phone, in dark mode" width="28%">
 
 ## How it works
 
-- A GitHub Actions workflow in your fork runs hourly. It fetches your public activity from the GitHub API, renders one static HTML page, and deploys it to GitHub Pages. Each run fetches everything again (a few minutes); keeping data between runs, for speed and for history GitHub forgets, [may come later](https://github.com/jonocodes/activity/issues/2).
+- A GitHub Actions workflow in your fork runs about once an hour. It fetches your public activity from the GitHub API, renders one static HTML page, and deploys it to GitHub Pages. How it gets started every hour is less obvious than it should be; see [Hourly rebuilds](#hourly-rebuilds). Each run fetches everything again (a few minutes); keeping data between runs, for speed and for history GitHub forgets, [may come later](https://github.com/jonocodes/activity/issues/2).
 - Visitors get a plain static page. Nothing in the browser calls GitHub. The main page holds the last 12 months; each older year is its own small page, loaded only when you open that year, so the first load stays small on a phone. It follows the visitor's light or dark system setting, and a button in the corner switches it.
 - The token can only read public data, so nothing private can end up on the page or in the public Actions logs.
 - Settings are Actions variables in your fork's settings, not files in the repo, and all of them are optional. You never edit code, so "Sync fork" keeps working.
@@ -21,7 +21,21 @@ GitHub spreads this across the profile graph, the repositories tab, search and p
 2. **Token:** create a fine-grained token (GitHub → Settings → Developer settings → Fine-grained tokens) with repository access **Public repositories (read-only)**, no other permissions, and an expiry of a year or less. Add it to your fork as the `GH_PAT` secret (Settings → Secrets and variables → Actions → Secrets).
 3. **Pages:** Settings → Pages → Source: **GitHub Actions**.
 4. **Optional settings** as Actions variables (Settings → Secrets and variables → Actions → Variables), for example `ACTIVITY_TIMEZONE`. They're listed in [Settings](docs/design.md#settings) and [.env.example](.env.example); none are required.
-5. **First run:** Actions → build → Run workflow. It takes about 6 minutes, then the page is at `https://<you>.github.io/<repo>/`. After that it rebuilds every hour.
+5. **First run:** Actions → build → Run workflow. It takes about 6 minutes, then the page is at `https://<you>.github.io/<repo>/`.
+6. **Hourly rebuilds:** run `just setup-hourly`, or do it by hand: Settings → Environments → New environment, name it `hourly`, tick **Wait timer** and set 60 minutes, save; then Actions → tick → Run workflow. Without this step the page still rebuilds, but only when GitHub's cron gets around to it (see below).
+
+### Hourly rebuilds
+
+`build.yml` has an hourly cron, but GitHub treats `schedule` as best effort, with no guarantee of any kind. Since about August 2026 it often runs hours late or not at all: this repo's hourly cron ran 15% of its slots, with gaps of up to 12 hours. Many others report the same, and GitHub hasn't responded. The details and sources are in [docs/research-schedule.md](docs/research-schedule.md).
+
+So a second workflow does the hourly work. `tick.yml` waits an hour in the `hourly` environment, whose wait timer holds no runner and isn't billed, then starts `build.yml` and the next tick. It uses only the workflow's built-in token: no extra secret, no outside service. Every build checks the chain is alive and restarts it if not, so a failed tick only costs one cron run's delay. A tick refuses to run unless the environment's wait timer is at least 30 minutes, since without it the chain would loop. The cron stays, as a fallback and so its reliability can be measured: `just schedule-log` prints both how often the cron fired and the longest the page went without a successful build.
+
+**Alternative: an outside scheduler.** If the chain ever stops working, a free hosted cron such as [cron-job.org](https://cron-job.org) can start the build instead. Create a fine-grained token with access to **only this repository** and the permission **Actions: Read and write**, nothing else. Then add a job that runs hourly at :23 and sends:
+- `POST https://api.github.com/repos/<you>/<repo>/actions/workflows/build.yml/dispatches`
+- headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`
+- body `{"ref":"main"}`
+
+That token can start, cancel and delete workflow runs in this repo, but can't read secrets or change code. Keep it at the scheduler only.
 
 **When a run fails** it doesn't deploy, so the page keeps the last good version, and GitHub emails you. A run also refuses to deploy if the number of items fell by more than 10% since the live version; if that drop is real (you deleted repos, say), run the workflow by hand with **force** ticked. Renew the token before it expires; GitHub emails you a few days ahead.
 
@@ -74,11 +88,12 @@ Copy `.env.example` to `.env` and set `GH_PAT` and `ACTIVITY_USER` to run agains
 - `just render` builds `dist/` from `state.db` in about a second, with no network; `just render --from-recording` builds it from the recorded fixture instead, so it needs no token;
 - `just dev` serves `dist/` on http://localhost:8139 and re-renders whenever a file in `src/` changes (from `state.db`, else the recording). Add `--tailnet` to reach it from your phone over Tailscale;
 - `just update-snapshots` accepts an intended change to the rendered page's snapshot;
-- `just schedule-log` shows how often GitHub actually ran the hourly schedule: each scheduled run, which slot it belongs to and how late it started, against the slots the cron asked for (`--days N` narrows the window). Public data, no token needed;
+- `just schedule-log` shows how often GitHub actually ran the hourly cron: each scheduled run, which slot it belongs to and how late it started, against the slots the cron asked for. Then every successful build, whatever started it, and the longest the page went without one. `--days N` narrows the window. Public data, no token needed;
+- `just setup-hourly` creates the `hourly` environment and starts the hourly chain (see [Hourly rebuilds](#hourly-rebuilds)). Needs `gh`, logged in as the repo's admin;
 - `just screenshots` retakes the two screenshots at the top of this README from your live page: a desktop in light mode and a phone in dark mode, into `docs/img/`. It needs a Chromium: set `CHROMIUM_PATH` to one (on NixOS, the nix store's `playwright-chromium`), or run `npx playwright-core install chromium`. `--url` points it at a custom domain;
 - `just record-fixtures` does the same and saves every API exchange to `test/fixtures/recorded/github.json.gz`, which the tests replay. It refuses to save if any response holds private data, so use the public-only token.
 
-**Status:** v1 (build steps 1–5) is built and live: the author's page is https://jonocodes.github.io/activity/, rebuilt hourly. The collector is in `src/github/`, settings and the render model in `src/settings.ts` and `src/model.ts`, the renderer in `src/render/`, and the workflows in `.github/workflows/`.
+**Status:** v1 (build steps 1–5) is built and live: the author's page is https://jonocodes.github.io/activity/, rebuilt about hourly. The collector is in `src/github/`, settings and the render model in `src/settings.ts` and `src/model.ts`, the renderer in `src/render/`, and the workflows in `.github/workflows/`.
 
 ## Docs
 
@@ -89,6 +104,7 @@ Copy `.env.example` to `.env` and set `GH_PAT` and `ACTIVITY_USER` to run agains
   - existing tools (github-readme-stats, lowlighter/metrics, archive-style projects) and why they fall short.
 - [docs/research-state-store.md](docs/research-state-store.md): whether to keep the database between runs, with real numbers from the 30-day Events API, the storage options, and the pros and cons (leaning: not yet).
 - [docs/research-actions-cache.md](docs/research-actions-cache.md): the GitHub Actions cache, considered and rejected as a store.
+- [docs/research-schedule.md](docs/research-schedule.md): why GitHub's hourly cron rarely fires since 2026, what others do about it, and the options that need no server of your own.
 - [Issues](https://github.com/jonocodes/activity/issues): future work (state store, private repos, more sources, and so on) and open questions, one issue each.
 - Archived prototypes, kept as git tags:
   - [`archive/prototype-views`](https://github.com/jonocodes/activity/tree/archive/prototype-views): the first prototype, three variants of the page;

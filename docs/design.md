@@ -55,6 +55,7 @@ Designed 2026-11-23 to 2026-11-24, before any code, and revised on 2026-11-24 af
 | **TypeScript on Node 24** (2026-11-24) | Node 24 runs `.ts` files directly (type stripping) and has `node:sqlite` and `node:test` built in: no build step, no native modules, few dependencies. It's on the Actions runners already, and the code could move to a Cloudflare Worker later. Bun would also work; Node needs nothing extra |
 | **The repo needs only Node 24 and just; dev environment files stay local** (2026-11-25, revised) | Flox and direnv are the author's personal workflow, not something a fork should inherit. `.flox/` and `.envrc` are gitignored; the Justfile loads `.env` itself (`dotenv-load`) |
 | **Keep-alive by re-enabling the workflow through the API, not by committing** (2026-11-24) | GitHub turns off scheduled workflows after 60 days without repo activity, and this repo's runs never commit. Each run calls `gh workflow enable` with `GITHUB_TOKEN` (`actions: write`), so the repo needs no extra commits. This is the approach `keepalive-workflow` uses in its API mode; to be confirmed once built |
+| **Hourly runs come from a self-restarting chain, not the cron** (2026-11-30, on trial) | GitHub's `schedule` is best effort with no guarantee, and since about 2026-08 it often runs hours late or not at all: `build.yml`'s hourly cron ran 3 of 26 slots on its first day and 7 of 48 over the next two, with gaps up to 12 h, and new probe workflows got none (`just schedule-log`, [research-schedule.md](research-schedule.md)). `workflow_dispatch` runs start in seconds. `tick.yml` waits 60 minutes in the `hourly` environment (a wait timer: no runner held, not billed), then dispatches `build.yml` and the next tick with `GITHUB_TOKEN`, which is allowed to start `workflow_dispatch` runs. No secret, no outside account, so forks just run `just setup-hourly`. Every build restarts a dead chain, and a tick refuses to run with a wait timer under 30 min, since a missing environment is created with none and would loop. The cron stays as fallback and measure. Rejected: an owner-run server timer (the owner doesn't want one); a runner that sleeps (an idle runner is the "disproportionate burden" the Actions terms rule out). Documented alternative: a hosted cron such as cron-job.org calling the dispatch API with a one-repo Actions: write token. Make it permanent if `just schedule-log` shows no gap over about 2 h for a few days |
 | Not doing: RSS output, SVG README cards, a public sql.js query box | Not wanted for now. SVG cards matter only for embedding in a GitHub profile README (GitHub strips everything but images). A public `.db` plus sql.js could be added later at little cost |
 
 ## Architecture
@@ -186,13 +187,15 @@ Size: a few MB, mostly commits and line counts. Measured: 1568 public items made
 
 Built in `.github/workflows/build.yml` (2026-11-27):
 
-- **Triggers:** hourly at :23 (GitHub delays :00 at busy times), and by hand (`workflow_dispatch`) with a `force` option for the shrink guard. One run at a time.
-- **build job** (`contents: read`, `actions: write`): checkout, Node 24, `configure-pages` (for the site URL), then `src/cli/collect.ts`, `src/cli/render.ts` and `src/cli/guard.ts`, upload `dist/` as the Pages artifact, and re-enable the workflow (the keep-alive). The code uses only Node built-ins, so there's no `npm ci`. Any failure stops the job, so nothing is deployed.
+- **Triggers:** `tick.yml`'s hourly chain (2026-11-30; see Decisions and the README's "Hourly rebuilds"); a cron at :23 (GitHub delays :00 at busy times), which GitHub runs rarely and late, kept as a fallback and a measure; and by hand (`workflow_dispatch`) with a `force` option for the shrink guard. One run at a time.
+- **build job** (`contents: read`, `actions: write`): checkout, Node 24, `configure-pages` (for the site URL), then `src/cli/collect.ts`, `src/cli/render.ts` and `src/cli/guard.ts`, and upload `dist/` as the Pages artifact. Its first step re-enables the workflow (the keep-alive) and restarts `tick.yml` if no tick is running and the `hourly` environment is set up; it comes first so a failed collect can't skip it. The code uses only Node built-ins, so there's no `npm ci`. Any failure stops the job, so nothing is deployed.
 - **deploy job** (`pages: write`, `id-token: write`, environment `github-pages`): `deploy-pages`.
 - **Env:** `GH_PAT` from secrets; `ACTIVITY_VARS` is `toJSON(vars)`, every repo variable at once.
 - **Action versions** (checked 2026-11-27, all on Node 24, which GitHub now requires): checkout v7, setup-node v7, configure-pages v6, upload-pages-artifact v5, deploy-pages v5.
 
-`.github/workflows/test.yml` runs the offline tests on every push and pull request. Both workflows pass `actionlint`.
+`.github/workflows/tick.yml` (2026-11-30): one job in the `hourly` environment (60-minute wait timer), `actions: write`; checks the wait timer is at least 30 minutes, then dispatches `build.yml` and itself. Concurrency group `tick` without cancel-in-progress: a new tick waits for the running one and replaces any older pending one, so there's only ever one chain.
+
+`.github/workflows/test.yml` runs the offline tests on every push and pull request. All three workflows pass `actionlint`.
 
 ### When a run fails
 

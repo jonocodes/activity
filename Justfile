@@ -40,3 +40,12 @@ schedule-log *args:
 # Retake the README's screenshots of the live page into docs/img/ (needs npm install and a Chromium; CHROMIUM_PATH on NixOS)
 screenshots *args:
     node src/cli/screenshots.ts {{args}}
+
+# Make the build run hourly despite GitHub's unreliable cron: create the `hourly` environment (60-minute wait timer) and start tick.yml. Needs gh, logged in as the repo's admin
+setup-hourly:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    repo=$(git remote get-url origin | sed -E 's#.*github\.com[:/]([^/]+/[^/]+)$#\1#; s#\.git$##')
+    gh api -X PUT "repos/$repo/environments/hourly" -F wait_timer=60 --jq '"environment \(.name): wait timer \(.protection_rules[] | select(.type == "wait_timer") | .wait_timer) min"'
+    gh workflow run tick.yml --repo "$repo"
+    echo "Started the hourly chain on $repo: the first build starts in about an hour. Check it with: just schedule-log"

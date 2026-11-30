@@ -1,11 +1,12 @@
-# Builds the activity page and deploys it to GitHub Pages, hourly and on demand. See docs/design.md, "Workflow".
+# Builds the activity page and deploys it to GitHub Pages: started hourly by tick.yml, by its own (unreliable) cron, and on demand. See docs/design.md, "Workflow".
 # Needs: the GH_PAT secret (public repositories, read-only, expiry a year or less) and Pages set to "GitHub Actions".
 # Settings are optional Actions variables (ACTIVITY_*), passed in as one JSON.
 name: build
 
 on:
   schedule:
-    - cron: '23 * * * *'   # hourly; avoids :00, which GitHub delays at busy times
+    - cron: '23 * * * *'   # hourly, best effort: GitHub often runs it hours late or not at all, so tick.yml does the real work.
+                           # Kept as a fallback and as a measure (`just schedule-log`). Avoids :00, which GitHub delays at busy times
   workflow_dispatch:
     inputs:
       force:
@@ -25,11 +26,24 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write   # the keep-alive step re-enables this workflow
+      actions: write   # the first step re-enables this workflow and may start tick.yml
     env:
       GH_PAT: ${{ secrets.GH_PAT }}
       ACTIVITY_VARS: ${{ toJSON(vars) }}
     steps:
+      - name: Keep the schedule alive, and the hourly chain running
+        # GitHub turns off scheduled workflows in a public repo after 60 days without repo activity; runs never commit.
+        # tick.yml starts this workflow hourly (see its header); if that chain has died, restart it, but only once the
+        # owner has set up the `hourly` environment, so a fork that hasn't gets no chain and no failures.
+        run: |
+          gh workflow enable build.yml --repo "$GITHUB_REPOSITORY"
+          timer=$(gh api "repos/$GITHUB_REPOSITORY/environments/hourly" --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer][0] // 0' 2>/dev/null) || timer=0
+          if [ "$timer" -ge 30 ] && [ "$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tick.yml --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')" = 0 ]; then
+            gh workflow run tick.yml --repo "$GITHUB_REPOSITORY"
+            echo "The hourly chain wasn't running; restarted it."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -48,11 +62,6 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-      - name: Keep the schedule alive
-        # GitHub turns off scheduled workflows in a public repo after 60 days without repo activity; runs never commit.
-        run: gh workflow enable build.yml --repo "$GITHUB_REPOSITORY"
-        env:
-          GH_TOKEN: ${{ github.token }}
 
   deploy:
     needs: build
